@@ -6,5 +6,5 @@ on init
 service vendor.vibrator-default /vendor/bin/hw/android.hardware.vibrator-service.samsung
     class hal
     user system
-    group system
+    group system input
     shutdown critical

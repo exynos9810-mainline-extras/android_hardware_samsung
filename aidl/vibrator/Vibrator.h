@@ -114,6 +114,7 @@ class Vibrator : public BnVibrator {
 
     bool mIsTimedOutVibrator;
     bool mIsForceFeedbackVibrator{false};
+    bool mIsRumbleVibrator{false};
     bool mUsesCommonFFInterface{false};
     bool mSupportsPrimitives{false};
     bool mHasTimedOutIntensity;

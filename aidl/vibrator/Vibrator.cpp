@@ -52,6 +52,15 @@ static std::map<CompositePrimitive, HapticEffectSpec> FF_PRIMITIVE_IDS{
         {CompositePrimitive::LOW_TICK, {119, 20}},
 };
 
+// Effects for a plain rumble device, where an effect is a pulse of a given length.
+// These are the lengths used with the vendor's kernel driver.
+static std::map<Effect, uint32_t> RUMBLE_EFFECT_MS{{Effect::CLICK, 10},
+                                                   {Effect::TICK, 5},
+                                                   {Effect::TEXTURE_TICK, 5}};
+
+// The kernel limits the drive to what the motor is rated for.
+constexpr uint16_t RUMBLE_MAX_MAGNITUDE = 0xffff;
+
 #ifdef VIBRATOR_SUPPORTS_DURATION_AMPLITUDE_CONTROL
 static std::map<EffectStrength, float> DURATION_AMPLITUDE = {
         {EffectStrength::LIGHT, DURATION_AMPLITUDE_LIGHT},
@@ -84,6 +93,16 @@ static ndk::ScopedAStatus writeNode(const std::string& path, const T& value) {
 static bool nodeExists(const std::string& path) {
     std::ofstream f(path.c_str());
     return f.good();
+}
+
+// A built-in vibrator that only does rumble. Gamepads are USB or Bluetooth.
+static bool isBuiltInRumble(int fd) {
+    struct input_id id {};
+    uint8_t ff[FF_CNT / 8 + 1]{};
+
+    return ioctl(fd, EVIOCGID, &id) >= 0 && id.bustype == 0 &&
+           ioctl(fd, EVIOCGBIT(EV_FF, sizeof(ff)), ff) >= 0 &&
+           (ff[FF_RUMBLE / 8] & (1 << (FF_RUMBLE % 8)));
 }
 
 static int getIntProperty(const std::string& key, int def) {
@@ -120,6 +139,12 @@ Vibrator::Vibrator() {
                             }
                         }
                     }
+                    break;
+                }
+                if (isBuiltInRumble(fd)) {
+                    mVibratorFd = fd;
+                    mIsForceFeedbackVibrator = true;
+                    mIsRumbleVibrator = true;
                     break;
                 }
                 close(fd);
@@ -166,6 +191,11 @@ ndk::ScopedAStatus Vibrator::on(int32_t timeoutMs,
         writeNode(VIBRATOR_CP_TRIGGER_PATH, 0);  // Clear all effects
     }
 
+    if (mIsRumbleVibrator) {
+        // do not inherit the amplitude of an earlier effect
+        setAmplitude(1.0f);
+    }
+
     if (mIsForceFeedbackVibrator) {
         uploadFFEffect({0}, timeoutMs);
     }
@@ -207,7 +237,13 @@ ndk::ScopedAStatus Vibrator::perform(Effect effect, EffectStrength strength,
 
     setAmplitude(amplitude);
 
-    if (mIsForceFeedbackVibrator) {
+    if (mIsRumbleVibrator) {
+        if (!RUMBLE_EFFECT_MS.contains(effect)) {
+            return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+        }
+        ms = RUMBLE_EFFECT_MS[effect];
+        uploadFFEffect({}, ms);
+    } else if (mIsForceFeedbackVibrator) {
         HapticEffectSpec effectSpec = FF_EFFECT_IDS[effect];
         if (mUsesCommonFFInterface) {
             uploadFFEffect({effectSpec.id}, 0);
@@ -253,7 +289,12 @@ ndk::ScopedAStatus Vibrator::getSupportedEffects(std::vector<Effect>* _aidl_retu
         }
     }
 
-    if (mIsForceFeedbackVibrator) {
+    if (mIsRumbleVibrator) {
+        *_aidl_return = {};
+        for (const auto& effect : RUMBLE_EFFECT_MS) {
+            _aidl_return->push_back(effect.first);
+        }
+    } else if (mIsForceFeedbackVibrator) {
         for (const auto& effect : FF_EFFECT_IDS) {
             _aidl_return->push_back(effect.first);
         }
@@ -282,6 +323,10 @@ ndk::ScopedAStatus Vibrator::setAmplitude(float amplitude) {
 
     if (mHasTimedOutIntensity) {
         return writeNode(VIBRATOR_INTENSITY_PATH, intensity);
+    }
+
+    if (mIsRumbleVibrator) {
+        intensity = amplitude * 0xffff;
     }
 
     if (mIsForceFeedbackVibrator) {
@@ -510,7 +555,11 @@ ndk::ScopedAStatus Vibrator::uploadFFEffect(std::vector<int16_t> effectData, int
             .replay.length = static_cast<uint16_t>(timeoutMs),
     };
 
-    if (mUsesCommonFFInterface && effectData[0] == 0 && effectData.size() <= sizeof(int)) {
+    if (mIsRumbleVibrator) {
+        effect.type = FF_RUMBLE;
+        effect.replay.length = std::min(timeoutMs, 0xffff);
+        effect.u.rumble.strong_magnitude = RUMBLE_MAX_MAGNITUDE;
+    } else if (mUsesCommonFFInterface && effectData[0] == 0 && effectData.size() <= sizeof(int)) {
         effect.type = FF_CONSTANT;
     } else {
         effect.type = FF_PERIODIC;
