@@ -232,6 +232,11 @@ ndk::ScopedAStatus CameraDevice::isStreamCombinationSupported(const StreamConfig
             streamBuffer[i].width = it.width;
             streamBuffer[i].height = it.height;
             streamBuffer[i].format = static_cast<int>(it.format);
+#ifdef PRIVATE_STREAMS_AS_YUV
+            if (isShownAsYuv(it)) {
+                streamBuffer[i].format = HAL_PIXEL_FORMAT_YCbCr_420_888;
+            }
+#endif
             streamBuffer[i].data_space = static_cast<android_dataspace_t>(it.dataSpace);
             streamBuffer[i].usage = static_cast<uint32_t>(it.usage);
             streamBuffer[i].physical_camera_id = it.physicalCameraId.c_str();

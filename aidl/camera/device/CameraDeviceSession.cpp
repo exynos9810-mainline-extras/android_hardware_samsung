@@ -912,6 +912,14 @@ ndk::ScopedAStatus CameraDeviceSession::configureStreams(
         status = Status::INTERNAL_ERROR;
     } else {
         convertToAidl(stream_list, _aidl_return);
+#ifdef PRIVATE_STREAMS_AS_YUV
+        for (size_t i = 0; i < _aidl_return->size(); i++) {
+            if (isShownAsYuv(in_requestedConfiguration.streams[i])) {
+                (*_aidl_return)[i].overrideFormat =
+                        in_requestedConfiguration.streams[i].format;
+            }
+        }
+#endif
         mFirstRequest = true;
     }
 
@@ -990,6 +998,11 @@ bool CameraDeviceSession::preProcessConfigurationLocked(
         // HIDL API. Make sure that the physical id is always initialized when using
         // a more recent API call.
         mStreamMap[id].physical_camera_id = mPhysicalCameraIdMap[id].c_str();
+#ifdef PRIVATE_STREAMS_AS_YUV
+        if (isShownAsYuv(requestedConfiguration.streams[i])) {
+            mStreamMap[id].format = HAL_PIXEL_FORMAT_YCbCr_420_888;
+        }
+#endif
 
         (*streams)[i] = &mStreamMap[id];
     }

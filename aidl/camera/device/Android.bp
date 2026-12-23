@@ -11,6 +11,10 @@ cc_library_shared {
         "samsung_camera3_defaults",
     ],
     vendor: true,
+    cppflags: select(soong_config_variable("samsungCameraVars", "private_as_yuv"), {
+        true: ["-DPRIVATE_STREAMS_AS_YUV"],
+        default: [],
+    }),
     srcs: [
         "CameraDevice.cpp",
         "CameraDeviceSession.cpp",

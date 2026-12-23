@@ -56,6 +56,23 @@ void convertToAidl(const camera3_stream_configuration_t& src, std::vector<HalStr
 
 void convertFromAidl(const Stream& src, Camera3Stream* dst);
 
+#ifdef PRIVATE_STREAMS_AS_YUV
+/*
+ * The HAL writes a private format output as two buffers, one per plane, as Samsung's gralloc
+ * allocates it. Other grallocs put an NV21 image into one buffer, which is what the HAL does for a
+ * flexible YUV stream. Such a stream is therefore flexible YUV to the HAL and stays private to the
+ * framework. Outputs that are also reprocessing inputs keep their format.
+ */
+inline bool isShownAsYuv(const Stream& stream) {
+    using ::aidl::android::hardware::graphics::common::BufferUsage;
+    using ::aidl::android::hardware::graphics::common::PixelFormat;
+    return stream.streamType == ::aidl::android::hardware::camera::device::StreamType::OUTPUT &&
+           stream.format == PixelFormat::IMPLEMENTATION_DEFINED &&
+           !(static_cast<int64_t>(stream.usage) &
+             static_cast<int64_t>(BufferUsage::CAMERA_INPUT));
+}
+#endif
+
 void convertFromAidl(buffer_handle_t*, BufferStatus, camera3_stream_t*, int acquireFence,  // inputs
                      camera3_stream_buffer_t* dst);
 
