@@ -30,6 +30,15 @@
 #define LED_BLINK_NODE "/sys/class/sec/led/led_blink"
 #define LED_BLN_NODE "/sys/class/misc/backlightnotification/notification_led"
 
+/*
+ * A mainline multicolor LED, used when there is no LED_BLINK_NODE. The factors
+ * are the white balance of the stock Galaxy S9 device tree.
+ */
+#define LED_CLASS_NODE "/sys/class/leds/rgb:indicator"
+#define LED_CLASS_ADJUSTMENT_R 0.70
+#define LED_CLASS_ADJUSTMENT_G 0.06
+#define LED_CLASS_ADJUSTMENT_B 0.12
+
 // Uncomment to enable variable button brightness
 // #define VAR_BUTTON_BRIGHTNESS 1
 

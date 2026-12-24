@@ -8,6 +8,7 @@
 
 #include <android-base/stringprintf.h>
 #include <fstream>
+#include <unistd.h>
 
 #include "Lights.h"
 
@@ -27,6 +28,37 @@ static void set(const std::string& path, const T& value) {
     std::ofstream file(path);
     file << value << std::endl;
 }
+
+#ifdef LED_CLASS_NODE
+/*
+ * The delay files appear when the timer trigger is selected and are only ours
+ * once ueventd has handled the change.
+ */
+static void setWhenWritable(const std::string& path, int value) {
+    for (int i = 0; i < 50 && access(path.c_str(), W_OK) != 0; i++) usleep(4000);
+    set(path, value);
+}
+
+static void setClassLed(uint32_t color, int onMs, int offMs) {
+    static const std::string node = LED_CLASS_NODE;
+    uint32_t red = ((color >> 16) & 0xFF) * LED_CLASS_ADJUSTMENT_R;
+    uint32_t green = ((color >> 8) & 0xFF) * LED_CLASS_ADJUSTMENT_G;
+    uint32_t blue = (color & 0xFF) * LED_CLASS_ADJUSTMENT_B;
+
+    set(node + "/trigger", "none");
+    set(node + "/brightness", 0);
+    if (!(color & COLOR_MASK)) return;
+
+    set(node + "/multi_intensity",
+        ::android::base::StringPrintf("%u %u %u", red, green, blue));
+    set(node + "/brightness", 255);
+    if (onMs > 0 && offMs > 0) {
+        set(node + "/trigger", "timer");
+        setWhenWritable(node + "/delay_on", onMs);
+        setWhenWritable(node + "/delay_off", offMs);
+    }
+}
+#endif /* LED_CLASS_NODE */
 
 template <typename T>
 static T get(const std::string& path, const T& def) {
@@ -138,6 +170,12 @@ void Lights::setNotificationLED() {
         adjusted_brightness = LED_BRIGHTNESS_BATTERY;
         state = mBatteryState;
     } else {
+#ifdef LED_CLASS_NODE
+        if (access(LED_BLINK_NODE, W_OK) != 0) {
+            setClassLed(0, 0, 0);
+            return;
+        }
+#endif /* LED_CLASS_NODE */
         set(LED_BLINK_NODE, "0x00000000 0 0");
         return;
     }
@@ -148,6 +186,12 @@ void Lights::setNotificationLED() {
     }
 
     state.color = calibrateColor(state.color & COLOR_MASK, adjusted_brightness);
+#ifdef LED_CLASS_NODE
+    if (access(LED_BLINK_NODE, W_OK) != 0) {
+        setClassLed(state.color, state.flashOnMs, state.flashOffMs);
+        return;
+    }
+#endif /* LED_CLASS_NODE */
     set(LED_BLINK_NODE, ::android::base::StringPrintf("0x%08x %d %d", state.color, state.flashOnMs,
                                                       state.flashOffMs));
 
