@@ -55,6 +55,7 @@ static std::map<CompositePrimitive, HapticEffectSpec> FF_PRIMITIVE_IDS{
 // Effects for a plain rumble device, where an effect is a pulse of a given length.
 // These are the lengths used with the vendor's kernel driver.
 static std::map<Effect, uint32_t> RUMBLE_EFFECT_MS{{Effect::CLICK, 10},
+                                                   {Effect::HEAVY_CLICK, 20},
                                                    {Effect::TICK, 5},
                                                    {Effect::TEXTURE_TICK, 5}};
 
