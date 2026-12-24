@@ -9,6 +9,7 @@
 #include <livedisplay/samsung/DisplayModes.h>
 
 #include <fstream>
+#include <set>
 
 namespace aidl {
 namespace vendor {
@@ -18,6 +19,8 @@ namespace samsung {
 
 static constexpr const char* kModePath = "/sys/class/mdnie/mdnie/mode";
 static constexpr const char* kModeMaxPath = "/sys/class/mdnie/mdnie/mode_max";
+// optional, for panels which do not have every mode below mode_max
+static constexpr const char* kModeListPath = "/sys/class/mdnie/mdnie/mode_list";
 static constexpr const char* kDefaultPath = "/data/vendor/display/.displaymodedefault";
 
 const std::map<int32_t, std::string> DisplayModes::kModeMap = {
@@ -66,8 +69,14 @@ ndk::ScopedAStatus DisplayModes::getDisplayModes(std::vector<DisplayMode>* _aidl
     } else {
         value = kModeMap.size();
     }
+    std::set<int> supported;
+    std::ifstream modeListFile(kModeListPath);
+    for (int mode; modeListFile >> mode;) supported.insert(mode);
+
     for (const auto& entry : kModeMap) {
-        if (entry.first < value) modes.push_back({entry.first, entry.second});
+        if (entry.first >= value) continue;
+        if (!supported.empty() && !supported.count(entry.first)) continue;
+        modes.push_back({entry.first, entry.second});
     }
 
     *_aidl_return = modes;
