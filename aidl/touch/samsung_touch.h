@@ -17,6 +17,8 @@
 #define TSP_CMD_LIST_NODE "/sys/class/sec/tsp/cmd_list"
 #define TSP_CMD_RESULT_NODE "/sys/class/sec/tsp/cmd_result"
 #define TSP_CMD_NODE "/sys/class/sec/tsp/cmd"
+// GloveMode with the mainline sec_ts driver
+#define TSP_GLOVE_MODE_NODE "/sys/bus/i2c/drivers/sec_ts/*/glove_mode"
 
 // For KeyDisabler
 #define KEY_DISABLER_NODE "/sys/class/sec/sec_touchkey/input/enabled"
