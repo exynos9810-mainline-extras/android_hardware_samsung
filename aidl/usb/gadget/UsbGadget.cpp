@@ -246,12 +246,40 @@ ScopedAStatus UsbGadget::reset(const shared_ptr<IUsbGadgetCallback>& callback,
     return ScopedAStatus::ok();
 }
 
+/*
+ * Kernels without the accessory function leave it to aoad, which implements it
+ * with two functionfs instances: "aoa" carries the data and "ctrl" listens for
+ * the requests that switch the device to accessory mode.
+ */
+static constexpr char kUserspaceAoaProp[] = "ro.usb.userspace.aoa.enabled";
+static constexpr char kCtrlReadyPath[] = "/config/usb_gadget/g1/functions/ffs.ctrl/ready";
+
+/* Binding the gadget fails for good while the descriptors are missing. */
+static bool isAoaControlReady() {
+    std::string ready;
+
+    return ReadFileToString(kCtrlReadyPath, &ready) && Trim(ready) == "1";
+}
+
 Status UsbGadget::setupFunctions(long functions, const shared_ptr<IUsbGadgetCallback>& callback,
                                  uint64_t timeout, int64_t in_transactionId) {
     bool ffsEnabled = false;
     int i = 0;
+    const bool userspaceAoa = GetBoolProperty(kUserspaceAoaProp, false);
+    long genericFunctions = functions;
 
-    if (Status(addGenericAndroidFunctions(&monitorFfs, functions, &ffsEnabled, &i)) !=
+    if (userspaceAoa && (functions & GadgetFunction::ACCESSORY) != 0) {
+        ALOGI("setCurrentUsbFunctions userspace accessory");
+        genericFunctions &= ~GadgetFunction::ACCESSORY;
+        ffsEnabled = true;
+        if (!monitorFfs.addInotifyFd("/dev/usb-ffs/aoa/") || linkFunction("ffs.aoa", i++)) {
+            return Status::ERROR;
+        }
+        monitorFfs.addEndPoint("/dev/usb-ffs/aoa/ep1");
+        monitorFfs.addEndPoint("/dev/usb-ffs/aoa/ep2");
+    }
+
+    if (Status(addGenericAndroidFunctions(&monitorFfs, genericFunctions, &ffsEnabled, &i)) !=
         Status::SUCCESS) {
         return Status::ERROR;
     }
@@ -284,6 +312,15 @@ Status UsbGadget::setupFunctions(long functions, const shared_ptr<IUsbGadgetCall
         i++;
     } else {
         ALOGW("%s not available", ssMonFunction.c_str());
+    }
+
+    // The webcam needs the endpoints, and accessories do not look for one.
+    if (userspaceAoa && (functions & GadgetFunction::UVC) == 0) {
+        if (!isAoaControlReady()) {
+            ALOGW("aoad is not ready, accessories will not be detected");
+        } else if (linkFunction("ffs.ctrl", i++)) {
+            return Status::ERROR;
+        }
     }
 
     // Pull up the gadget right away when there are no ffs functions.
