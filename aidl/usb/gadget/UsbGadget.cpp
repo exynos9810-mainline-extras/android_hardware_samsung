@@ -251,6 +251,8 @@ ScopedAStatus UsbGadget::reset(const shared_ptr<IUsbGadgetCallback>& callback,
  * with two functionfs instances: "aoa" carries the data and "ctrl" listens for
  * the requests that switch the device to accessory mode.
  */
+/* GadgetFunction::CTRL, newer than the version of the interface that this service implements. */
+static constexpr long kFunctionCtrl = 1 << 8;
 static constexpr char kUserspaceAoaProp[] = "ro.usb.userspace.aoa.enabled";
 static constexpr char kCtrlReadyPath[] = "/config/usb_gadget/g1/functions/ffs.ctrl/ready";
 
@@ -266,7 +268,7 @@ Status UsbGadget::setupFunctions(long functions, const shared_ptr<IUsbGadgetCall
     bool ffsEnabled = false;
     int i = 0;
     const bool userspaceAoa = GetBoolProperty(kUserspaceAoaProp, false);
-    long genericFunctions = functions;
+    long genericFunctions = functions & ~kFunctionCtrl;
 
     if (userspaceAoa && (functions & GadgetFunction::ACCESSORY) != 0) {
         ALOGI("setCurrentUsbFunctions userspace accessory");
@@ -378,7 +380,7 @@ ScopedAStatus UsbGadget::setCurrentUsbFunctions(long functions,
     // Leave the gadget pulled down to give time for the host to sense disconnect.
     usleep(kDisconnectWaitUs);
 
-    if (functions == GadgetFunction::NONE) {
+    if ((functions & ~kFunctionCtrl) == GadgetFunction::NONE) {
         if (callback == NULL) {
             return ScopedAStatus::fromServiceSpecificErrorWithMessage(-1, "callback == NULL");
         }
@@ -390,7 +392,8 @@ ScopedAStatus UsbGadget::setCurrentUsbFunctions(long functions,
                 -1, "Error while calling setCurrentUsbFunctionsCb");
     }
 
-    status = validateAndSetVidPid(functions);
+    // Android always adds this one for accessories. It has no IDs of its own, setupFunctions() links it.
+    status = validateAndSetVidPid(functions & ~kFunctionCtrl);
 
     if (status != Status::SUCCESS) {
         goto error;
