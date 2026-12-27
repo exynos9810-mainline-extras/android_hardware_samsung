@@ -61,6 +61,11 @@ bool DisplayModes::isSupported() {
 
 // Methods from ::vendor::lineage::livedisplay::V2_0::IDisplayModes follow.
 ndk::ScopedAStatus DisplayModes::getDisplayModes(std::vector<DisplayMode>* _aidl_return) {
+    if (!isSupported()) {
+        *_aidl_return = {};
+        return ndk::ScopedAStatus::ok();
+    }
+
     std::ifstream maxModeFile(kModeMaxPath);
     int value;
     std::vector<DisplayMode> modes;

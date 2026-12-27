@@ -89,8 +89,10 @@ int main() {
         }
     }
 
-    if (displayModes->isSupported()) {
-        std::string instance = std::string(DisplayModes::descriptor) + "/default";
+    // the framework waits for every interface in the VINTF manifest, so register a declared one
+    // even without the mdnie node; it then lists no modes
+    if (std::string instance = std::string(DisplayModes::descriptor) + "/default";
+        displayModes->isSupported() || AServiceManager_isDeclared(instance.c_str())) {
         status = AServiceManager_addService(displayModes->asBinder().get(), instance.c_str());
         if (status != STATUS_OK) {
             LOG(ERROR) << "Could not register service for LiveDisplay HAL DisplayModes Iface ("
